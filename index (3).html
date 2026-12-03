@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart City Resource and Logistics Optimization Platform</title>
+
+  <!-- Typography & Icons -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+  <!-- Leaflet GIS & Chart.js -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    :root {
+      --bg-dark: #080c14;
+      --panel-surface: rgba(14, 21, 37, 0.75);
+      --panel-elevated: rgba(20, 30, 52, 0.85);
+      --border-color: rgba(0, 240, 255, 0.18);
+      --border-bright: rgba(0, 240, 255, 0.5);
+
+      --brand-cyan: #00f0ff;
+      --brand-purple: #7000ff;
+      --status-ok: #00ff88;
+      --status-warn: #ffaa00;
+      --status-crit: #ff0055;
+
+      --text-main: #f8fafc;
+      --text-dim: #94a3b8;
+
+      --font-display: 'Space Grotesk', sans-serif;
+      --font-body: 'Plus Jakarta Sans', sans-serif;
+      --font-code: 'JetBrains Mono', monospace;
+
+      --mouse-x: 50vw;
+      --mouse-y: 50vh;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    
+    body {
+      background-color: var(--bg-dark);
+      color: var(--text-main);
+      font-family: var(--font-body);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+
+    /* Ambient Spotlight Follower */
+    .ambient-spotlight {
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(
+        800px circle at var(--mouse-x) var(--mouse-y),
+        rgba(112, 0, 255, 0.14),
+        rgba(0, 240, 255, 0.05) 45%,
+        transparent 75%
+      );
+      pointer-events: none;
+      z-index: 0;
+      transition: background 0.05s ease-out;
+    }
+
+    /* NAVIGATION */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 16px 36px;
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      background: rgba(8, 12, 20, 0.85);
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .brand-box {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .brand-cube {
+      width: 16px;
+      height: 16px;
+      background: var(--brand-cyan);
+      box-shadow: 0 0 15px var(--brand-cyan);
+      border-radius: 3px;
+      transform: rotate(45deg);
+    }
+    .brand-text h1 {
+      font-family: var(--font-display);
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+    }
+    .brand-text p {
+      font-size: 0.72rem;
+      color: var(--text-dim);
+      font-family: var(--font-code);
+    }
+
+    .nav-telemetry {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      font-size: 0.82rem;
+    }
+    .status-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--text-dim);
+    }
+    .status-item b { color: var(--text-main); }
+    .live-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--status-ok);
+      box-shadow: 0 0 8px var(--status-ok);
+    }
+
+    .btn-auth-trigger {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 18px;
+      border-radius: 8px;
+      background: rgba(0, 240, 255, 0.08);
+      border: 1px solid var(--border-bright);
+      color: #fff;
+      font-weight: 600;
+      font-size: 0.82rem;
+      cursor: pointer;
+      transition: all 0.25s;
+    }
+    .btn-auth-trigger:hover {
+      background: var(--brand-cyan);
+      color: #050810;
+      box-shadow: 0 0 20px rgba(0, 240, 255, 0.4);
+    }
+
+    /* 50% CORE WORKSPACE GRID */
+    .platform-viewport {
+      position: relative;
+      z-index: 10;
+      display: grid;
+      grid-template-columns: 370px 1fr 390px;
+      gap: 20px;
+      padding: 22px 36px;
+      flex: 1;
+      height: calc(100vh - 78px);
+    }
+
+    .glass-panel {
+      background: var(--panel-surface);
+      border: 1px solid var(--border-color);
+      border-radius: 14px;
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      overflow-y: auto;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    }
+
+    .panel-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      padding-bottom: 10px;
+    }
+    .panel-top h2 {
+      font-family: var(--font-display);
+      font-size: 0.95rem;
+      letter-spacing: 0.6px;
+      text-transform: uppercase;
+      color: var(--brand-cyan);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .panel-top span {
+      font-family: var(--font-code);
+      font-size: 0.72rem;
+      color: var(--text-dim);
+    }
+
+    /* AI Demand Controls */
+    .ctrl-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .ctrl-label {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      color: var(--text-dim);
+      font-weight: 600;
+      display: flex;
+      justify-content: space-between;
+    }
+    .dropdown-input {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border-color);
+      padding: 10px 12px;
+      border-radius: 8px;
+      color: #fff;
+      font-family: var(--font-body);
+      font-size: 0.88rem;
+      outline: none;
+    }
+    .dropdown-input option { background: #0c1220; color: #fff; }
+
+    .range-bar {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 4px;
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 2px;
+      outline: none;
+    }
+    .range-bar::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: var(--brand-cyan);
+      box-shadow: 0 0 10px var(--brand-cyan);
+      cursor: pointer;
+    }
+
+    .btn-compute {
+      background: linear-gradient(135deg, var(--brand-cyan), var(--brand-purple));
+      color: #03060f;
+      font-family: var(--font-display);
+      font-weight: 700;
+      border: none;
+      padding: 13px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.9rem;
+      letter-spacing: 0.5px;
+      transition: all 0.25s;
+    }
+    .btn-compute:hover {
+      box-shadow: 0 0 25px rgba(0, 240, 255, 0.45);
+      transform: translateY(-2px);
+    }
+
+    /* Demand Prediction Display */
+    .metric-card {
+      background: rgba(0, 240, 255, 0.03);
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      padding: 14px;
+    }
+    .metric-label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      color: var(--text-dim);
+      font-family: var(--font-code);
+    }
+    .metric-value {
+      font-family: var(--font-display);
+      font-size: 2.1rem;
+      font-weight: 700;
+      color: var(--brand-cyan);
+      margin: 2px 0;
+    }
+
+    .status-alert-box {
+      font-size: 0.8rem;
+      padding: 12px;
+      border-radius: 8px;
+      background: rgba(0, 255, 136, 0.08);
+      border: 1px solid var(--status-ok);
+      color: var(--status-ok);
+      line-height: 1.4;
+    }
+
+    /* Map Frame */
+    .map-frame {
+      position: relative;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid var(--border-color);
+    }
+    #city-map { width: 100%; height: 100%; background: #070c16; }
+
+    .map-tag {
+      position: absolute;
+      top: 14px; left: 14px;
+      z-index: 500;
+      background: rgba(8, 12, 20, 0.88);
+      backdrop-filter: blur(10px);
+      padding: 8px 14px;
+      border-radius: 6px;
+      border: 1px solid var(--border-color);
+      font-size: 0.75rem;
+      font-family: var(--font-code);
+      color: var(--brand-cyan);
+    }
+
+    /* Telemetry Feed */
+    .feed-container { display: flex; flex-direction: column; gap: 8px; }
+    .feed-card {
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid var(--border-color);
+      padding: 10px 12px;
+      border-radius: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      transition: background 0.2s;
+    }
+    .feed-card:hover { background: rgba(0, 240, 255, 0.05); }
+    .feed-title { font-weight: 600; font-size: 0.85rem; }
+    .feed-sub { font-size: 0.72rem; color: var(--text-dim); }
+
+    .badge-status {
+      font-size: 0.68rem;
+      padding: 3px 8px;
+      border-radius: 4px;
+      font-weight: 700;
+      font-family: var(--font-code);
+    }
+    .badge-ok { background: rgba(0, 255, 136, 0.15); color: var(--status-ok); }
+    .badge-warn { background: rgba(255, 170, 0, 0.15); color: var(--status-warn); }
+    .badge-crit { background: rgba(255, 0, 85, 0.15); color: var(--status-crit); }
+
+    /* Map Shader: Dark Neon Inversion */
+    .leaflet-tile {
+      filter: brightness(0.6) invert(1) contrast(3) hue-rotate(200deg) saturate(0.3) brightness(0.7);
+    }
+
+    /* AUTHENTICATION MODAL */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(3, 6, 12, 0.88);
+      backdrop-filter: blur(20px);
+      z-index: 2000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: opacity 0.25s;
+    }
+    .modal-overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .auth-window {
+      width: 440px;
+      background: #0d1424;
+      border: 1px solid var(--border-bright);
+      border-radius: 16px;
+      padding: 32px;
+      box-shadow: 0 0 50px rgba(0, 240, 255, 0.2);
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      position: relative;
+    }
+    .close-btn {
+      position: absolute;
+      top: 18px; right: 18px;
+      background: none; border: none;
+      color: var(--text-dim);
+      font-size: 1.3rem;
+      cursor: pointer;
+    }
+
+    .tab-bar {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .tab-item {
+      padding: 10px;
+      background: none; border: none;
+      color: var(--text-dim);
+      font-family: var(--font-display);
+      font-size: 0.88rem;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+    }
+    .tab-item.active {
+      color: var(--brand-cyan);
+      border-bottom-color: var(--brand-cyan);
+      font-weight: 700;
+    }
+
+    .btn-oauth {
+      width: 100%;
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border-color);
+      background: rgba(255, 255, 255, 0.03);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      font-size: 0.88rem;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .btn-oauth:hover {
+      background: rgba(255, 255, 255, 0.08);
+      border-color: var(--brand-cyan);
+    }
+
+    .input-field {
+      width: 100%;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border-color);
+      padding: 11px 14px;
+      border-radius: 8px;
+      color: #fff;
+      font-family: var(--font-code);
+      font-size: 0.9rem;
+      outline: none;
+    }
+
+    @media (max-width: 1200px) {
+      .platform-viewport { grid-template-columns: 1fr; height: auto; }
+      .map-frame { height: 460px; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="ambient-spotlight"></div>
+
+  <!-- NAVIGATION -->
+  <header>
+    <div class="brand-box">
+      <div class="brand-cube"></div>
+      <div class="brand-text">
+        <h1>SMART CITY LOGISTICS & RESOURCE OPTIMIZATION</h1>
+      </div>
+    </div>
+
+    <div class="nav-telemetry">
+      <div class="status-item"><div class="live-dot"></div> Data Ingestion: <b>Live</b></div>
+      <div class="status-item">Prediction Model: <b>Random Forest Regressor</b></div>
+      <button class="btn-auth-trigger" id="authButton" onclick="toggleAuthModal(true)">
+        <i class="fa-solid fa-shield-halved"></i>
+        <span id="authStatusText">Sign In / Role Access</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 50% IMPLEMENTATION WORKSPACE -->
+  <main class="platform-viewport">
+
+    <!-- MODULE 3: DEMAND PREDICTION ENGINE -->
+    <section class="glass-panel">
+      <div class="panel-top">
+        <h2><i class="fa-solid fa-brain"></i> Demand Predictor</h2>
+        <span>W5 AI MODULE</span>
+      </div>
+
+      <div class="ctrl-group">
+        <label class="ctrl-label">City Logistics Zone</label>
+        <select class="dropdown-input" id="zoneSelector">
+          <option value="0">Zone A: Central Municipal Core</option>
+          <option value="1">Zone B: Industrial Freight Hub</option>
+          <option value="2">Zone C: Tech Corridor Terminal</option>
+          <option value="3">Zone D: North Residential Area</option>
+          <option value="4">Zone E: South Railway Depot</option>
+        </select>
+      </div>
+
+      <div class="ctrl-group">
+        <div class="ctrl-label">
+          <span>Operating Shift Hour</span>
+          <b id="hourDisplay" style="color: var(--brand-cyan);">14:00</b>
+        </div>
+        <input type="range" class="range-bar" id="hourSlider" min="0" max="23" value="14">
+      </div>
+
+      <div class="ctrl-group">
+        <div class="ctrl-label">
+          <span>Traffic Congestion Index</span>
+          <b id="trafficDisplay" style="color: var(--brand-cyan);">3.8 / 5.0</b>
+        </div>
+        <input type="range" class="range-bar" id="trafficSlider" min="10" max="50" value="38">
+      </div>
+
+      <button class="btn-compute" onclick="runAiInference()">
+        <i class="fa-solid fa-chart-line"></i> Predict Resource Demand
+      </button>
+
+      <div class="metric-card">
+        <div class="metric-label">Forecasted Resource Demand</div>
+        <div class="metric-value" id="predNumber">42 <span style="font-size: 0.95rem; color: var(--text-dim);">Units</span></div>
+        <div style="font-size: 0.75rem; color: var(--text-dim); margin-top: 4px;">
+          Fleet Allocation Threshold: <b id="capNumber" style="color: #fff;">40 Units</b>
+        </div>
+      </div>
+
+      <div class="status-alert-box" id="alertBox">
+        ✓ Zone operating within nominal capacity parameters.
+      </div>
+    </section>
+
+    <!-- MODULE 5: GIS MONITORING DASHBOARD -->
+    <section class="map-frame">
+      <div class="map-tag">
+        <i class="fa-solid fa-location-crosshairs"></i> BENGALURU MUNICIPAL TOPOLOGY
+      </div>
+      <div id="city-map"></div>
+    </section>
+
+    <!-- MODULE 2 & 4: RESOURCE MANAGEMENT & TELEMETRY -->
+    <section class="glass-panel">
+      <div class="panel-top">
+        <h2><i class="fa-solid fa-truck-ramp-box"></i> Fleet Telemetry</h2>
+        <span>W4 INGESTION</span>
+      </div>
+
+      <div>
+        <canvas id="telemetryChart" height="150"></canvas>
+      </div>
+
+      <div class="panel-top" style="margin-top: 6px;">
+        <h2>Active Hub Status</h2>
+      </div>
+
+      <div class="feed-container" id="hubList">
+        <!-- Rendered dynamically -->
+      </div>
+    </section>
+
+  </main>
+
+  <!-- AUTHENTICATION DIALOG (GOOGLE SSO, PHONE OTP, ROLES) -->
+  <div class="modal-overlay hidden" id="authDialog">
+    <div class="auth-window">
+      <button class="close-btn" onclick="toggleAuthModal(false)">&times;</button>
+      
+      <div>
+        <h2 style="font-family: var(--font-display); font-size: 1.35rem;">Platform Access Gateway</h2>
+        <p style="font-size: 0.78rem; color: var(--text-dim); font-family: var(--font-code);">
+          Application Layer · Identity & Role Access Control
+        </p>
+      </div>
+
+      <div class="tab-bar">
+        <button class="tab-item active" id="tabSso" onclick="switchAuthTab('sso')">Google / SSO</button>
+        <button class="tab-item" id="tabPhone" onclick="switchAuthTab('phone')">Phone OTP</button>
+      </div>
+
+      <!-- SSO SECTION -->
+      <div id="paneSso" style="display: flex; flex-direction: column; gap: 12px;">
+        <div class="ctrl-group">
+          <label class="ctrl-label">Operating Role</label>
+          <select class="dropdown-input" id="roleSelector">
+            <option value="City Logistics Dispatcher">City Logistics Dispatcher</option>
+            <option value="Municipal Administrator">Municipal Administrator</option>
+            <option value="Citizen (Public Service)">Citizen (Public Service)</option>
+          </select>
+        </div>
+
+        <button class="btn-oauth" onclick="authenticateUser('Google')">
+          <i class="fa-brands fa-google" style="color: #ea4335;"></i> Continue with Google Workspace
+        </button>
+        <button class="btn-oauth" onclick="authenticateUser('Microsoft')">
+          <i class="fa-brands fa-microsoft" style="color: #00a4ef;"></i> Continue with Microsoft 365
+        </button>
+      </div>
+
+      <!-- PHONE OTP SECTION -->
+      <div id="panePhone" style="display: none; flex-direction: column; gap: 12px;">
+        <div class="ctrl-group">
+          <label class="ctrl-label">Mobile Number</label>
+          <input type="tel" class="input-field" id="mobileNumber" placeholder="+91 98765 43210" />
+        </div>
+        <button class="btn-compute" onclick="dispatchOtp()">Request SMS Token</button>
+
+        <div id="otpInputArea" style="display: none; flex-direction: column; gap: 8px;">
+          <label class="ctrl-label">Enter 6-Digit OTP</label>
+          <input type="text" class="input-field" id="otpValue" placeholder="123456" maxlength="6" style="letter-spacing: 5px; text-align: center;" />
+          <button class="btn-compute" onclick="authenticateUser('Phone OTP')">Verify & Enter</button>
+        </div>
+      </div>
+
+      <div style="font-family: var(--font-code); font-size: 0.7rem; color: var(--text-dim); text-align: center;">
+        Encrypted TLS 1.3 · Presidency University CSE
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* --------------------------------------------------------
+       CITY HUBS DATABASE (Bengaluru Coordinates)
+    -------------------------------------------------------- */
+    const CITY_HUBS = [
+      { id: 0, name: "Zone A: Central Core", lat: 13.170, lng: 77.535, capacity: 40, demand: 38 },
+      { id: 1, name: "Zone B: Industrial Port", lat: 13.185, lng: 77.550, capacity: 35, demand: 42 },
+      { id: 2, name: "Zone C: Tech Corridor", lat: 13.160, lng: 77.520, capacity: 50, demand: 28 },
+      { id: 3, name: "Zone D: North Residential", lat: 13.195, lng: 77.530, capacity: 30, demand: 18 },
+      { id: 4, name: "Zone E: South Railway Depot", lat: 13.148, lng: 77.545, capacity: 45, demand: 34 }
+    ];
+
+    /* --------------------------------------------------------
+       CURSOR SPOTLIGHT TRACKER
+    -------------------------------------------------------- */
+    window.addEventListener('pointermove', (e) => {
+      document.documentElement.style.setProperty('--mouse-x', `${e.clientX}px`);
+      document.documentElement.style.setProperty('--mouse-y', `${e.clientY}px`);
+    });
+
+    /* --------------------------------------------------------
+       LEAFLET GIS INITIALIZATION
+    -------------------------------------------------------- */
+    const map = L.map('city-map', { zoomControl: false }).setView([13.172, 77.538], 13);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+    let markers = [];
+    let corridorLine = null;
+
+    function renderMapMarkers() {
+      markers.forEach(m => map.removeLayer(m));
+      markers = [];
+
+      CITY_HUBS.forEach((hub) => {
+        let nodeColor = '#00ff88';
+        if (hub.demand > hub.capacity) nodeColor = '#ff0055';
+        else if (hub.demand >= hub.capacity * 0.8) nodeColor = '#ffaa00';
+
+        const marker = L.circleMarker([hub.lat, hub.lng], {
+          radius: 11,
+          fillColor: nodeColor,
+          color: '#ffffff',
+          weight: 2,
+          opacity: 0.95,
+          fillOpacity: 0.85
+        }).addTo(map);
+
+        marker.bindPopup(`
+          <div style="font-family: 'Plus Jakarta Sans', sans-serif; color: #111;">
+            <b>${hub.name}</b><br>
+            Current Demand: <b>${hub.demand}</b> / ${hub.capacity} Units<br>
+            Utilization: <b>${Math.round((hub.demand / hub.capacity) * 100)}%</b>
+          </div>
+        `);
+        markers.push(marker);
+      });
+
+      if (corridorLine) map.removeLayer(corridorLine);
+      const points = CITY_HUBS.map(h => [h.lat, h.lng]);
+      points.push([CITY_HUBS[0].lat, CITY_HUBS[0].lng]);
+
+      corridorLine = L.polyline(points, {
+        color: '#00f0ff',
+        weight: 3,
+        dashArray: '6, 8',
+        opacity: 0.75
+      }).addTo(map);
+    }
+
+    /* --------------------------------------------------------
+       AI DEMAND PREDICTION SIMULATOR (Scikit-Learn Math Mirror)
+    -------------------------------------------------------- */
+    function runAiInference() {
+      const zoneId = parseInt(document.getElementById("zoneSelector").value);
+      const hour = parseInt(document.getElementById("hourSlider").value);
+      const traffic = parseFloat(document.getElementById("trafficSlider").value) / 10;
+
+      const target = CITY_HUBS[zoneId];
+
+      // Simulated Random Forest regression function
+      const diurnal = Math.sin((hour / 24) * Math.PI) * 22;
+      const trafficLoad = traffic * 4.2;
+      const noise = (Math.random() - 0.5) * 3;
+
+      const prediction = Math.round(Math.max(6, (target.capacity * 0.35) + diurnal + trafficLoad + noise));
+      target.demand = prediction;
+
+      document.getElementById("predNumber").innerHTML = `${prediction} <span style="font-size: 0.95rem; color: var(--text-dim);">Units</span>`;
+      document.getElementById("capNumber").innerText = `${target.capacity} Units`;
+
+      const alertBox = document.getElementById("alertBox");
+      if (prediction > target.capacity) {
+        alertBox.style.background = "rgba(255, 0, 85, 0.1)";
+        alertBox.style.borderColor = "var(--status-crit)";
+        alertBox.style.color = "var(--status-crit)";
+        alertBox.innerHTML = `CRITICAL OVERLOAD: Exceeds capacity by +${prediction - target.capacity} units. Re-routing dispatch fleet via OR-Tools.`;
+      } else if (prediction >= target.capacity * 0.8) {
+        alertBox.style.background = "rgba(255, 170, 0, 0.1)";
+        alertBox.style.borderColor = "var(--status-warn)";
+        alertBox.style.color = "var(--status-warn)";
+        alertBox.innerHTML = `WARNING: Peak load threshold approaching (${Math.round((prediction/target.capacity)*100)}%). Standing by for redistribution.`;
+      } else {
+        alertBox.style.background = "rgba(0, 255, 136, 0.08)";
+        alertBox.style.borderColor = "var(--status-ok)";
+        alertBox.style.color = "var(--status-ok)";
+        alertBox.innerHTML = `✓ Zone operating within nominal parameters. Buffer: ${target.capacity - prediction} units.`;
+      }
+
+      renderMapMarkers();
+      renderHubFeed();
+      updateChart();
+    }
+
+    /* --------------------------------------------------------
+       TELEMETRY FEED & CHART ENGINE
+    -------------------------------------------------------- */
+    function renderHubFeed() {
+      const container = document.getElementById("hubList");
+      container.innerHTML = "";
+
+      CITY_HUBS.forEach((hub) => {
+        let badgeClass = "badge-ok";
+        let label = "OPTIMAL";
+        if (hub.demand > hub.capacity) {
+          badgeClass = "badge-crit";
+          label = "OVERFLOW";
+        } else if (hub.demand >= hub.capacity * 0.8) {
+          badgeClass = "badge-warn";
+          label = "STRAINED";
+        }
+
+        const card = document.createElement("div");
+        card.className = "feed-card";
+        card.innerHTML = `
+          <div>
+            <div class="feed-title">${hub.name}</div>
+            <div class="feed-sub">Allocated: ${hub.demand} / ${hub.capacity} Units</div>
+          </div>
+          <span class="badge-status ${badgeClass}">${label}</span>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    let chartInstance;
+    function initChart() {
+      const ctx = document.getElementById('telemetryChart').getContext('2d');
+      chartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: ['Zone A', 'Zone B', 'Zone C', 'Zone D', 'Zone E'],
+          datasets: [
+            { label: 'Demand', data: CITY_HUBS.map(h => h.demand), backgroundColor: '#00f0ff' },
+            { label: 'Capacity', data: CITY_HUBS.map(h => h.capacity), backgroundColor: 'rgba(255, 255, 255, 0.12)' }
+          ]
+        },
+        options: {
+          responsive: true,
+          plugins: { legend: { labels: { color: '#94a3b8', font: { size: 10 } } } },
+          scales: {
+            x: { ticks: { color: '#94a3b8' }, grid: { display: false } },
+            y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' } }
+          }
+        }
+      });
+    }
+
+    function updateChart() {
+      chartInstance.data.datasets[0].data = CITY_HUBS.map(h => h.demand);
+      chartInstance.update();
+    }
+
+    /* --------------------------------------------------------
+       AUTHENTICATION FLOW (SSO & SMS OTP)
+    -------------------------------------------------------- */
+    function toggleAuthModal(show) {
+      const dialog = document.getElementById("authDialog");
+      if (show) dialog.classList.remove("hidden");
+      else dialog.classList.add("hidden");
+    }
+
+    function switchAuthTab(type) {
+      const tabSso = document.getElementById("tabSso");
+      const tabPhone = document.getElementById("tabPhone");
+      const paneSso = document.getElementById("paneSso");
+      const panePhone = document.getElementById("panePhone");
+
+      if (type === 'sso') {
+        tabSso.classList.add("active");
+        tabPhone.classList.remove("active");
+        paneSso.style.display = "flex";
+        panePhone.style.display = "none";
+      } else {
+        tabPhone.classList.add("active");
+        tabSso.classList.remove("active");
+        panePhone.style.display = "flex";
+        panePhone.style.display = "none";
+        paneSso.style.display = "none";
+      }
+    }
+
+    function dispatchOtp() {
+      const phone = document.getElementById("mobileNumber").value;
+      if (!phone) {
+        alert("Please enter a valid mobile number.");
+        return;
+      }
+      document.getElementById("otpInputArea").style.display = "flex";
+      alert("SMS OTP Dispatch: Simulated passcode sent to " + phone + ". Default token: 123456");
+      document.getElementById("otpValue").value = "123456";
+    }
+
+    function authenticateUser(provider) {
+      let role = document.getElementById("roleSelector").value;
+      if (provider === 'Phone OTP') role = "Verified Field Operator";
+
+      toggleAuthModal(false);
+      document.getElementById("authStatusText").innerText = `${provider}: ${role}`;
+      document.getElementById("authButton").style.borderColor = "var(--status-ok)";
+      document.getElementById("authButton").style.background = "rgba(0, 255, 136, 0.12)";
+    }
+
+    // Slider Listeners
+    document.getElementById("hourSlider").addEventListener("input", (e) => {
+      document.getElementById("hourDisplay").innerText = `${e.target.value.padStart(2, '0')}:00`;
+    });
+    document.getElementById("trafficSlider").addEventListener("input", (e) => {
+      document.getElementById("trafficDisplay").innerText = `${(e.target.value / 10).toFixed(1)} / 5.0`;
+    });
+
+    window.onload = () => {
+      renderMapMarkers();
+      renderHubFeed();
+      initChart();
+    };
+  </script>
+</body>
+</html>
